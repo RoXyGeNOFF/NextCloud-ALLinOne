@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck -e SC1091 install.sh
+      - name: Установка завершается сама, админка отвечает
+        timeout-minutes: 5
+        run: |
+          cp .env.example .env
+          ./install.sh
+          curl -ksSf https://127.0.0.1:8080/setup | grep -i passphrase >/dev/null
+      - name: Админка не видна снаружи
+        run: |
+          ! curl -ks --max-time 5 -o /dev/null "https://$(hostname -I | cut -d' ' -f1):8080"
+      - name: Повторный запуск безопасен
+        timeout-minutes: 5
+        run: ./install.sh

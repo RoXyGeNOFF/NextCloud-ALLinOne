@@ -1,5 +1,7 @@
 # Nextcloud All-in-One — скрипт установки
 
+[![CI](https://github.com/RoXyGeNOFF/NextCloud-ALLinOne/actions/workflows/ci.yml/badge.svg)](https://github.com/RoXyGeNOFF/NextCloud-ALLinOne/actions/workflows/ci.yml)
+
 Однофайловый bash-скрипт: ставит Docker (если его нет) и поднимает mastercontainer
 Nextcloud All-in-One одной командой. Дальше Nextcloud настраивается через веб-интерфейс AIO.
 
@@ -31,11 +33,11 @@ chmod +x install.sh
 sudo ./install.sh
 ```
 
-Затем открыть админку AIO: `https://127.0.0.1:8443` (или `https://<BIND_IP>:8443`).
+Затем открыть админку AIO: `https://127.0.0.1:8080` (или `https://<BIND_IP>:8080`).
 При `BIND_IP=127.0.0.1` с другой машины — через SSH-туннель:
 
 ```bash
-ssh -L 8443:127.0.0.1:8443 user@server
+ssh -L 8080:127.0.0.1:8080 user@server
 ```
 
 Сертификат самоподписанный — исключение в браузере подтверждается вручную.
@@ -48,7 +50,9 @@ ssh -L 8443:127.0.0.1:8443 user@server
 4. Ставит Docker, если `docker` не найден в `PATH`.
 5. Запускает `nextcloud-aio-mastercontainer` с `--restart always`, томом
    `nextcloud_aio_mastercontainer` и прокинутым read-only `docker.sock`.
-6. Печатает адрес админки и донат-реквизиты автора.
+6. Ждёт ответа админки и печатает её адрес. Если админка не поднялась, показывает лог и завершается с ошибкой.
+
+Повторный запуск безопасен: существующий контейнер не пересоздаётся.
 
 ## Переменные .env
 
@@ -73,8 +77,8 @@ ssh -L 8443:127.0.0.1:8443 user@server
   на хосте. Так устроен AIO, иначе он не умеет.
 - Тег образа `latest` и версия Docker не зафиксированы: повторный запуск скрипта на другой
   машине может дать другую версию.
-- Скрипт рассчитан на чистый сервер. Имя контейнера `nextcloud-aio-mastercontainer` и том
-  `nextcloud_aio_mastercontainer` фиксированные — при конфликте `docker run` упадёт.
+- Скрипт рассчитан на чистый сервер. Имена контейнера `nextcloud-aio-mastercontainer` и тома
+  `nextcloud_aio_mastercontainer` менять нельзя, их ждёт сам AIO.
 - `.env` в репозиторий коммитить не нужно.
 
 ## Удаление

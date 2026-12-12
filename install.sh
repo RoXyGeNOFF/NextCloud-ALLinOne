@@ -8,7 +8,6 @@ if [ ! -f ".env" ]; then
     exit 1
 fi
 
-# .env отдаётся докеру через --env-file, посторонним его читать незачем
 chmod 600 .env
 
 # Скрипт ставит Docker и запускает контейнеры — нужен root либо группа docker
@@ -35,42 +34,46 @@ if ! command -v docker &> /dev/null; then
     curl -fsSL https://get.docker.com | sh
 fi
 
-# Запускаем Nextcloud AIO
-# Логин админа, пароль и доверенные домены здесь НЕ задаются: mastercontainer их не читает.
-# Passphrase генерируется им самим при первом запуске и показывается в веб-интерфейсе на :8080.
-# Порты 8080/8443 — это админка AIO, наружу её выставлять нельзя (см. BIND_IP).
-docker run \
-  --sig-proxy=false \
-  --name nextcloud-aio-mastercontainer \
-  --restart always \
-  --env-file .env \
-  -p 80:80 \
-  -p "$BIND_IP":8080:8080 \
-  -p "$BIND_IP":8443:8443 \
-  -e APACHE_IP_BINDING="$APACHE_IP_BINDING" \
-  -e NEXTCLOUD_UPLOAD_LIMIT="$NEXTCLOUD_UPLOAD_LIMIT" \
-  -e NEXTCLOUD_MEMORY_LIMIT="$NEXTCLOUD_MEMORY_LIMIT" \
-  -v nextcloud_aio_mastercontainer:/mnt/docker-aio-config \
-  -v /var/run/docker.sock:/var/run/docker.sock:ro \
-  ghcr.io/nextcloud-releases/all-in-one:latest
+# Повторный запуск не должен падать на занятом имени контейнера
+NAME=nextcloud-aio-mastercontainer
+if docker container inspect "$NAME" >/dev/null 2>&1; then
+    echo "ℹ️  Контейнер $NAME уже существует, запускаю его без изменений."
+    echo "   Чтобы применить новые значения из .env: docker rm -f $NAME && ./install.sh (данные останутся в томе)"
+    docker start "$NAME" >/dev/null
+else
+    # Логин админа, пароль и доверенные домены здесь НЕ задаются: mastercontainer их не читает.
+    # Passphrase он генерирует сам и показывает в веб-интерфейсе на :8080.
+    # Порты 8080/8443 — это админка AIO, наружу её выставлять нельзя (см. BIND_IP).
+    docker run -d \
+      --init \
+      --sig-proxy=false \
+      --name "$NAME" \
+      --restart always \
+      -p 80:80 \
+      -p "$BIND_IP":8080:8080 \
+      -p "$BIND_IP":8443:8443 \
+      -e APACHE_IP_BINDING="$APACHE_IP_BINDING" \
+      -e NEXTCLOUD_UPLOAD_LIMIT="$NEXTCLOUD_UPLOAD_LIMIT" \
+      -e NEXTCLOUD_MEMORY_LIMIT="$NEXTCLOUD_MEMORY_LIMIT" \
+      -v nextcloud_aio_mastercontainer:/mnt/docker-aio-config \
+      -v /var/run/docker.sock:/var/run/docker.sock:ro \
+      ghcr.io/nextcloud-releases/all-in-one:latest >/dev/null
+fi
 
-echo "✅ Nextcloud запущен!"
-echo "🌐 Открой в браузере: https://$BIND_IP:8443"
-echo "🔑 Пароль (passphrase) AIO сгенерирован автоматически — он показан на этой странице при первом входе, сохрани его."
+echo "⏳ Жду, пока поднимется админка..."
+for _ in $(seq 60); do
+    if curl -ksSf -o /dev/null "https://$BIND_IP:8080" 2>/dev/null; then READY=1; break; fi
+    sleep 2
+done
+if [ -z "${READY:-}" ]; then
+    echo "❌ Админка не ответила за 2 минуты. Последние строки лога:" >&2
+    docker logs --tail 20 "$NAME" >&2
+    exit 1
+fi
+
+echo "✅ Готово. Откройте https://$BIND_IP:8080"
+echo "🔑 Сохраните passphrase с этой страницы: он показывается один раз."
 if [ "$BIND_IP" = "127.0.0.1" ]; then
-    echo "ℹ️  Админка доступна только с самого сервера. С другой машины — через SSH-туннель:"
-    echo "    ssh -L 8443:127.0.0.1:8443 user@server"
+    echo "ℹ️  С другого компьютера: ssh -L 8080:127.0.0.1:8080 user@server"
 fi
-echo "⚠️ Если сертификат не доверенный — просто подтверди исключение (для локальной сети это нормально)."
-
-echo ""
-echo "💖 Поддержать разработчика (USDT TRC20)"
-echo "Адрес: TDb2rmYkYGoX2o322JmPR12oAUJbkgtaWg"
-echo "QR-код сохранён в файле donate_qr.jpeg"
-
-# Попробовать открыть QR-код автоматически
-if command -v xdg-open &> /dev/null; then
-    xdg-open donate_qr.jpeg
-elif command -v open &> /dev/null; then
-    open donate_qr.jpeg
-fi
+echo "⚠️  Браузер предупредит о самоподписанном сертификате, для :8080 это нормально."
