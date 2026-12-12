@@ -62,7 +62,8 @@ fi
 
 echo "⏳ Жду, пока поднимется админка..."
 for _ in $(seq 60); do
-    if curl -ksSf -o /dev/null "https://$BIND_IP:8080" 2>/dev/null; then READY=1; break; fi
+    # Без -f: запросам не из браузера AIO отвечает 403, это тоже «поднялась»
+    if curl -ksS -o /dev/null "https://$BIND_IP:8080" 2>/dev/null; then READY=1; break; fi
     sleep 2
 done
 if [ -z "${READY:-}" ]; then
