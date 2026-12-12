@@ -18,6 +18,9 @@ jobs:
           cp .env.example .env
           ./install.sh
           curl -ksSf https://127.0.0.1:8080/setup | grep -i passphrase >/dev/null
+      - if: failure()
+        run: |
+          curl -kv https://127.0.0.1:8080/ 2>&1 | tail -40; docker port nextcloud-aio-mastercontainer; curl -kv https://localhost:8080/ 2>&1 | tail -30; exit 1
       - name: Админка не видна снаружи
         run: |
           ! curl -ks --max-time 5 -o /dev/null "https://$(hostname -I | cut -d' ' -f1):8080"
